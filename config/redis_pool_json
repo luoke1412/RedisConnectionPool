@@ -1,0 +1,20 @@
+{
+  "pool": {
+    "initSize": 4,
+    "maxSize": 16
+  },
+  "inspect": {
+    "inspectIntervalSec": 60,
+    "maxIdleSec": 300,
+    "pingTimeoutSec": 1
+  },
+  "timeout": {
+    "acquireTimeoutMs": 3000,
+    "connectTimeoutMs": 1000
+  },
+  "redis": {
+    "host": "127.0.0.1",
+    "port": 6379,
+    "passWd": "tang515515"
+  }
+}

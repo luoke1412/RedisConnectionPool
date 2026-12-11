@@ -1,0 +1,12 @@
+# 编译产物
+*.out
+*.o
+*.a
+*.so
+client
+server
+
+# 调试
+vgcore.*
+core
+*.dSYM/

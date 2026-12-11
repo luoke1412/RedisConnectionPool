@@ -1,4 +1,20 @@
-//g++ client.cpp src/RedisConnection.cpp src/RedisConnectionPool.cpp src/RedisDAO.cpp
+//g++ client.cpp src/RedisConnection.cpp src/RedisConnectionPool.cpp src/RedisDAO.cpp -std=c++17 -L/usr/local/lib -lhiredis -Wl,-rpath,/usr/local/lib
+/**
+ *
+ *  g++ -std=c++17 -g -O0 -Wall -Wextra -pthread \
+    -Iinclude -I. \
+    client.cpp src/*.cpp \
+    -L/usr/local/lib -lhiredis -Wl,-rpath,/usr/local/lib \
+    -o client
+    -fsanitize=address,undefined \
+- -Wall -Wextra → 编译时先把糙的抓掉
+- -g → 保留符号，崩了栈里是变量名不是地址
+- -O0 → 行号准
+- -pthread → 线程
+- -fsanitize=address,undefined → 运行时抓越界
+ * 
+ */
+
 #include<iostream>
 #include<stdio.h>
 #include<nlohmann/json.hpp>
@@ -19,15 +35,17 @@ void testpool()
       
       //模拟多线程获取连接执行任务
       //五十个线程执行40次增删改查
-      for(int i=0;i<50;i++)
+      vector<thread>t;
+      for(int i=0;i<16;i++)
       {
-          thread t([&](){
+          t.emplace_back([&](){
             int j=1;
-            while(j<=10)
+            while(j<=5)
             {   
                 auto con=rpool.acquireCon();
                 if(con!=nullptr)
                 {
+                    cout<<"action"<<endl;
                     RedisDAO dao(*con.get());
                     dao.Set("hello","world");
                     string m;
@@ -36,13 +54,16 @@ void testpool()
                     dao.ExistsKey("hello");
                     i++;
                 }
-
+                j++;
             }
 
           });
-          t.detach();
+          //t.detach();   线程池不要提前退出啊
       }
-
+      for(auto&c:t)
+      {
+         c.join();
+      }
    }
    catch(const std::exception& e)
         {
@@ -51,6 +72,7 @@ void testpool()
 }
 
 
+#if 0
 void testnopool()
 {
      try
@@ -64,7 +86,7 @@ void testnopool()
             while(j<=10)
             {   
                 //创造连接
-                RedisConnection con;
+                RedisConnection con();
                 RedisDAO dao(con);
                 dao.Set("hello","world");
                 string m;
@@ -83,7 +105,7 @@ void testnopool()
             std::cerr <<"error fuction:"<< e.what() << '\n';
         }
 }
-
+#endif
 int main(int argc, const char *argv[])
 {
 #if 0
@@ -91,10 +113,10 @@ int main(int argc, const char *argv[])
     std::cout << j.dump(4) << std::endl;
 #endif
 
-    auto before=std::chrono::steady_clock::time_point();
-   
+    //auto before=std::chrono::steady_clock::time_point();
+   auto before=std::chrono::steady_clock::now();
     testpool();
-    auto after=std::chrono::steady_clock::time_point();
+    auto after=std::chrono::steady_clock::now();
     cout<<(after-before).count()<<endl;
     return 0;    
 }

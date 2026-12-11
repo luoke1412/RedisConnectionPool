@@ -43,13 +43,15 @@ struct RedisConnection
      * 作用：销毁连接，释放 m_ctx
      */
     ~RedisConnection();
-
-     /*
-     * 参数：无
-     * 返回值：当前连接上次被使用的时间
-     * 作用：归还连接时，池子用它判断空闲了多久
+    
+    /*
+     * 参数：同初始化连接
+     * 返回值：无
+     * 作用：初始化即获取资源
      */
-    std::chrono::steady_clock::time_point getTimeStamp();
+    RedisConnection(const std::string& host, uint16_t port = 6379,
+                        const std::string& passWd = "", std::chrono::milliseconds connectTimeoutMs = 2000ms);
+     
 
     /*
      * 参数：无
@@ -57,6 +59,4 @@ struct RedisConnection
      * 作用：把时间戳更新为现在
      */
     void setTimeStamp();
-
-    
 };

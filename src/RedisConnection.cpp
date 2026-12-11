@@ -102,6 +102,13 @@ RedisConnection::~RedisConnection()
     }
 }
 
+
+RedisConnection::RedisConnection(const std::string& host, uint16_t port,
+                        const std::string& passWd, std::chrono::milliseconds connectTimeoutMs)
+{
+    initConnection(host,port,passWd,connectTimeoutMs);
+}
+      
 void RedisConnection::freeConnection()
 {
     redisFree(this->m_ctx);
@@ -111,11 +118,6 @@ void RedisConnection::freeConnection()
 // ============================================================
 // 时间戳
 // ============================================================
-
-std::chrono::steady_clock::time_point RedisConnection::getTimeStamp()
-{
-    return this->tp;
-}
 
 void RedisConnection::setTimeStamp()
 {

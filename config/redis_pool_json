@@ -4,7 +4,7 @@
     "maxSize": 16
   },
   "inspect": {
-    "inspectIntervalSec": 60,
+    "inspectIntervalSec": 6,
     "maxIdleSec": 300,
     "pingTimeoutSec": 1
   },

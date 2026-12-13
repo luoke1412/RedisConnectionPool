@@ -5,7 +5,7 @@
 *.so
 client
 server
-
+client_asan
 # 调试
 vgcore.*
 core

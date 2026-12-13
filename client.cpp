@@ -13,6 +13,11 @@
 - -pthread → 线程
 - -fsanitize=address,undefined → 运行时抓越界
  * 
+g++ -std=c++17 -g -O0 -Wall -Wextra -pthread \
+    -fsanitize=address,undefined \
+    -Iinclude -I. client.cpp src/*.cpp \
+    -L/usr/local/lib -lhiredis -Wl,-rpath,/usr/local/lib -o client_asan
+
  */
 
 #include<iostream>
@@ -24,7 +29,56 @@
 using json = nlohmann::json;
 using namespace std;
 
-void testpool()
+atomic<int>ok{0},fail{0};  //计数
+atomic<int>peek{0};
+bool initcon(const std::string&path,string& host,string& passWd,uint16_t& port,chrono::milliseconds& connectTimeoutMs)
+    {
+         std::ifstream infile;
+        infile.open(path,std::ios::in);
+        if(infile.is_open()==0)
+        {
+            std::cerr<<"open error";
+            return false;
+        }
+       json cfg;
+        try
+        {
+            infile >> cfg;          // 一步解析整个 JSON
+        }
+        catch (const json::parse_error& e)
+        {
+            std::cerr << "JSON parse error: " << e.what()
+                    << " (byte " << e.byte << ")" << std::endl;
+            infile.close();
+            return false;
+        }
+        infile.close();
+
+        try
+        {
+            //解析reids
+           host = cfg.at("redis").at("host").get<std::string>();
+           passWd = cfg.at("redis").at("passWd").get<std::string>();
+           port = cfg.at("redis").at("port").get<std::uint16_t>();
+           connectTimeoutMs = std::chrono::milliseconds(cfg.at("timeout").at("connectTimeoutMs").get<int>());
+           
+        }
+        catch (const json::out_of_range& e)
+        {
+            // 字段缺失
+            std::cerr << "config missing field: " << e.what() << std::endl;
+            return false;
+        }
+        catch (const json::type_error& e)
+        {
+            // 类型不对，比如把 "abc" 读成 int
+            std::cerr << "config type error: " << e.what() << std::endl;
+            return false;
+        }
+        return true;
+    } 
+
+void testpool()   //7702277395
 {
     try
    {
@@ -34,27 +88,33 @@ void testpool()
       rpool.start("config/redis_pool_json");
       
       //模拟多线程获取连接执行任务
-      //五十个线程执行40次增删改查
+      //十六个线程执行20次增删改查
       vector<thread>t;
-      for(int i=0;i<16;i++)
+      for(int i=0;i<48;i++)
       {
           t.emplace_back([&](){
             int j=1;
-            while(j<=5)
+            while(j<=200)
             {   
                 auto con=rpool.acquireCon();
                 if(con!=nullptr)
                 {
-                    cout<<"action"<<endl;
+                    this_thread::sleep_for(1ms);
+                    //cout<<"action"<<endl;
                     RedisDAO dao(*con.get());
-                    dao.Set("hello","world");
+                    if (dao.Set("hello", "world")) ok++; else fail++;
                     string m;
-                    dao.Get("hello",m);
-                    dao.Del("hello");
-                    dao.ExistsKey("hello");
-                    i++;
+                    if (dao.Get("hello",m)) ok++; else fail++;
+                    if (dao.Set("hello","hhh")) ok++; else fail++;
+                    if (dao.ExistsKey("hello")) ok++; else fail++;
+
+                    if (dao.Set("hello", "world")) ok++; else fail++;
+                    if (dao.Get("hello",m)) ok++; else fail++;
+                    if (dao.Set("hello","hhh")) ok++; else fail++;
+                    if (dao.ExistsKey("hello")) ok++; else fail++;
+                    j++;
                 }
-                j++;
+               
             }
 
           });
@@ -72,31 +132,51 @@ void testpool()
 }
 
 
-#if 0
-void testnopool()
+#if 1
+void testnopool()  //10266042440
 {
      try
    {
       //模拟多线程获取连接执行任务
-      //五十个线程执行40次增删改查
-      for(int i=0;i<50;i++)
+      //十六个线程执行20次增删改查
+      string host;string passWd;uint16_t port;chrono::milliseconds connectTimeoutMs;
+      initcon("config/redis_pool_json",host,passWd,port,connectTimeoutMs);
+      //cout<<host<<" "<<passWd<<" "<<port<<endl;
+       vector<thread>t;
+       
+      for(int i=0;i<48;i++)
       {
-          thread t([&](){
+          
+          t.emplace_back([&](){
             int j=1;
-            while(j<=10)
+            while(j<=200)
             {   
                 //创造连接
-                RedisConnection con();
-                RedisDAO dao(con);
-                dao.Set("hello","world");
-                string m;
-                dao.Get("hello",m);
-                dao.Del("hello");
-                dao.ExistsKey("hello");
+                RedisConnection con(host,port,passWd,connectTimeoutMs);
+                if(con.m_ctx!=nullptr)
+                {
+                     RedisDAO dao(con);
+                    if (dao.Set("hello", "world")) ok++; else fail++;
+                    string m;
+                    if (dao.Get("hello",m)) ok++; else fail++;
+                    if (dao.Set("hello","hhh")) ok++; else fail++;
+                    if (dao.ExistsKey("hello")) ok++; else fail++;
+
+                    if (dao.Set("hello", "world")) ok++; else fail++;
+                    if (dao.Get("hello",m)) ok++; else fail++;
+                    if (dao.Set("hello","hhh")) ok++; else fail++;
+                    if (dao.ExistsKey("hello")) ok++; else fail++;
+                    j++;
+                }
+               
             }
 
           });
-          t.detach();
+      }
+
+      for(auto& i:t)
+      {
+        i.join();
       }
 
    }
@@ -115,8 +195,12 @@ int main(int argc, const char *argv[])
 
     //auto before=std::chrono::steady_clock::time_point();
    auto before=std::chrono::steady_clock::now();
-    testpool();
+    testnopool();
     auto after=std::chrono::steady_clock::now();
-    cout<<(after-before).count()<<endl;
+    cout<<endl<<(after-before).count()<<endl;
+    cout<<"ok="<<ok<<" fail="<<fail<<endl;
+    // RedisConnectionPool& rpool=RedisConnectionPool::getInstance();
+     //cout<<"最大并发量:"<<rpool.getpeek()<<endl;
+
     return 0;    
 }

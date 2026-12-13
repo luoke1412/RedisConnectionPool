@@ -10,6 +10,7 @@
 #include<atomic>
 #include<memory>
 #include<functional>
+#include<math.h>
 class RedisDAO; 
 //自定义智能指针删除器类型
 using RedisConDeleter=std::function<void(RedisConnection*)>;
@@ -76,7 +77,7 @@ private:
     
     /*定义辅助方法*/
     //解析配置文件，初始化配置属性
-    bool readconf(const std::string&path); 
+    private: bool readconf(const std::string&path); 
     //初始化自定义智能指针删除器(检查run，如果还在运行，那么执行归还连接。如果停止运行，则执行释放m_ctxConnection资源)
     void initDeleter();
 
@@ -96,4 +97,12 @@ public:
     void start(const std::string&path);  
     //资源释放
      ~RedisConnectionPool();
+
+    //借出数量(用于测并发峰值)
+    std::atomic_int borrow{0};
+    std::atomic_int& getborrow(){return borrow;}; 
+    //并发峰值
+    std::atomic_int peek{0};
+    void setpeek(){peek=peek>borrow?peek.load():borrow.load();}; //显式取出 
+    std::atomic_int& getpeek(){return peek;}; 
 };

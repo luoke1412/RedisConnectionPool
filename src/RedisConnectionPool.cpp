@@ -9,7 +9,7 @@ using json = nlohmann::json;
         //每次插入队列之前都要更新时间戳
         conptr->setTimeStamp();
         idleCons.emplace(std::move(conptr));
-    std::cout << "[pool] returnCon" << std::endl;
+    //std::cout << "[pool] returnCon" << std::endl;
     } 
 
     void RedisConnectionPool::initDeleter()
@@ -34,9 +34,11 @@ using json = nlohmann::json;
 
             //统一归还，让池子清理资源
             //加锁归还
+                conPtr conptr(con,deleter);
                 std::lock_guard<std::mutex>lock(mtx);
                 {
-                    returnCon(conPtr(con,deleter));
+                    returnCon(std::move(conptr));
+                    borrow--;
                 }
                 cv.notify_all();
         };
@@ -54,13 +56,13 @@ using json = nlohmann::json;
         }
        
 
-    std::cout << "[pool] initCon" << std::endl;
+    //std::cout << "[pool] initCon" << std::endl;
     }
     conPtr RedisConnectionPool::acquireCon()
     {
         if(!run)
         {
-            std::cout<<"pool is stopped!\n";
+            //std::cout<<"pool is stopped!\n";
             return nullptr;
         } 
         conPtr con=nullptr;
@@ -71,21 +73,23 @@ using json = nlohmann::json;
             });
             if(!ret) 
             {
-                std::cout<<"acquire timeout!\n"; //超时的情况
+                //std::cout<<"acquire timeout!\n"; //超时的情况
                 return nullptr;
             }
             if(!run) 
             {
-                std::cout<<"pool is stopped!\n";
+                //std::cout<<"pool is stopped!\n";
                 return nullptr;
             }
 
                 //能够成功获取连接
                 con=std::move(idleCons.front());
                 idleCons.pop();
+                borrow++;
+                setpeek();
         }
         cv.notify_all();
-        std::cout << "[pool] acquireCon" << std::endl;
+        //std::cout << "[pool] acquireCon" << std::endl;
         return std::move(con);
     
     }
@@ -95,23 +99,32 @@ using json = nlohmann::json;
        
         while(run)
         {
+            //提前做出来
+            conPtr conptr(new RedisConnection(host,port,passWd,connectTimeoutMs),deleter);
             {
                 std::unique_lock<std::mutex>lock(mtx);
                 //cv.wait(lock,[this](){return curentSize<initSize;});   不判断run，永远沉睡
-                cv.wait(lock,[this](){return !run||curentSize<initSize;});
+                //cv.wait(lock,[this](){return !run||curentSize<initSize;});  进门条件错了
+                cv.wait(lock,[this](){return !run||(curentSize<maxSize&&idleCons.empty());});
+                                                            //idleCons.empty():这才是按需造
                 if(run)
                 {
-                    //构造
-                    idleCons.emplace(conPtr(new RedisConnection(host,port,passWd,connectTimeoutMs),deleter));
+                    //构造  new RedisConnection(...) 里要做 TCP connect + AUTH,属于锁里做IO了
+                    //idleCons.emplace(conPtr(new RedisConnection(host,port,passWd,connectTimeoutMs),deleter));
+                    idleCons.push(std::move(conptr));
+                     curentSize++;
                 }
-                else break;
+                else{
+                    auto con=conptr.release();
+                    con->freeConnection();
+                } 
             }
-            curentSize++;
+           
             cv.notify_all();
         }
-        std::cout<<"creator is over\n";
+        //std::cout<<"creator is over\n";
         return;
-    std::cout << "[pool] createCon" << std::endl;
+    //std::cout << "[pool] createCon" << std::endl;
     }
 
     void RedisConnectionPool::inspectCon()
@@ -137,18 +150,18 @@ using json = nlohmann::json;
                     // auto& con=idleCons.front();
                     // idleCons.pop();
 
-                    auto con=std::move(idleCons.front());
-                    //销毁空指针
-                    idleCons.pop(); 
-
-                    if(std::chrono::steady_clock::now()-con->tp>=maxIdleSec)
+                    if(std::chrono::steady_clock::now()-idleCons.front()->tp>=maxIdleSec)
                     {
+                        auto con=std::move(idleCons.front());
+                         //销毁空指针
+                        idleCons.pop(); 
                         con.release()->freeConnection();
                         curentSize--;
                     }
+                    else break;
                 }  
 
-                //对剩下的一半发PING包
+                //对剩下的一半减一个发PING包
                 int half=idleCons.size()/2;
                 for(int i=0;i<half;i++)
                 {
@@ -156,6 +169,7 @@ using json = nlohmann::json;
                     {
                         while(!checkCons.empty())
                         {
+                            //析构函数会加锁！
                             returnCon(std::move(checkCons.back()));
                             checkCons.pop_back();
                         }
@@ -164,32 +178,29 @@ using json = nlohmann::json;
                     checkCons.emplace_back(std::move(idleCons.front()));
                     idleCons.pop();
                 }
+            
             }
-
-            //执行PING命令
-            for(auto&con:checkCons)
+            //释放锁，执行PING命令
+            bool flag=0;
+            for(int i=0;i<checkCons.size();i++)
             {
-               if(!run||!con->Ping())
-               {
-                    //手动销毁连接
-                    con.release()->freeConnection();
-                    //策略：一个连接超时则全部归还
-                    if(!run) 
-                    {
-                        while(!checkCons.empty())
-                        {
-                            returnCon(std::move(checkCons.back()));
-                            checkCons.pop_back();
-                        }
-                        return;
-                    }
-               }
+                auto u_con=std::move(checkCons[i]);
+                //策略:一个连接超时,则销毁该连接，并把剩下的连接全部归还
+                // 如果不再运行，也归还全部连接
+                if(flag||!run) continue;
+                else if(!flag&&!u_con->Ping())
+                {
+                    flag=1;
+                    auto p_con=u_con.release();
+                    p_con->freeConnection();
+                    curentSize--;
+                }
+            }    
                 
-            }
+        }
             //空指针清空
             checkCons.clear();
-        }
-    std::cout << "[pool] inspectCon" << std::endl;
+    //std::cout << "[pool] inspectCon" << std::endl;
     }
 
 
@@ -254,7 +265,7 @@ using json = nlohmann::json;
     
     RedisConnectionPool::RedisConnectionPool()
     {
-    std::cout << "[pool] RedisConnectionPool" << std::endl;
+   // std::cout << "[pool] RedisConnectionPool" << std::endl;
     }
 
     RedisConnectionPool::~RedisConnectionPool()
@@ -263,21 +274,27 @@ using json = nlohmann::json;
         cv.notify_all();
         //等待回收连接池线程资源
         threads[0].join();
-        std::cout<<"creator is killed\n";
+        //std::cout<<"creator is killed\n";
         threads[1].join();
-        std::cout<<"inspector is killed\n";
-         //等待，保证业务线程能归还连接
+        //std::cout<<"inspector is killed\n";
+         
+        if(curentSize!=idleCons.size())
         {
+        //等待，保证业务线程能归还连接
         std::unique_lock<std::mutex>lock(mtx);
+        //std::cout<<"curentSize="<<curentSize<<" "<<"isize="<<idleCons.size()<<"\n";
         cv.wait(lock,[this](){return curentSize==idleCons.size();});
         }
         
         //释放连接资源
         while(!idleCons.empty())
         {
-            auto con=std::move(idleCons.front());
+            auto u_con=std::move(idleCons.front());
             idleCons.pop();
-            con->freeConnection();
+            //u_con->freeConnection();  con即便是把connection释放了，析构时也会调用删除器嘛
+            //但是置不了空，是个垃圾值耶
+            auto p_con=u_con.release();
+            p_con->freeConnection();
         } 
     std::cout << "[pool] ~RedisConnectionPool" << std::endl;
     }
@@ -314,5 +331,5 @@ using json = nlohmann::json;
         // 阻塞   阻塞就没法释放资源了  
         // creator.join();
         // inspector.join();
-    std::cout << "[pool] start" << std::endl;
+   // std::cout << "[pool] start" << std::endl;
     }

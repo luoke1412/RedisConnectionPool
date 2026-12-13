@@ -112,6 +112,7 @@ RedisConnection::RedisConnection(const std::string& host, uint16_t port,
 void RedisConnection::freeConnection()
 {
     redisFree(this->m_ctx);
+    this->m_ctx=nullptr;
     delete this;
 }
 

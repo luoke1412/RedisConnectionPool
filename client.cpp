@@ -17,7 +17,6 @@ g++ -std=c++17 -g -O0 -Wall -Wextra -pthread \
     -fsanitize=address,undefined \
     -Iinclude -I. client.cpp src/*.cpp \
     -L/usr/local/lib -lhiredis -Wl,-rpath,/usr/local/lib -o client_asan
-
  */
 
 #include<iostream>
@@ -26,6 +25,7 @@ g++ -std=c++17 -g -O0 -Wall -Wextra -pthread \
 #include"include/RedisConnection.h"
 #include"include/RedisConnectionPool.h"
 #include"include/RedisDAO.h"
+#include<unistd.h>
 using json = nlohmann::json;
 using namespace std;
 
@@ -78,7 +78,7 @@ bool initcon(const std::string&path,string& host,string& passWd,uint16_t& port,c
         return true;
     } 
 
-void testpool()   //7702277395
+void testpool()   //3962533665
 {
     try
    {
@@ -94,12 +94,12 @@ void testpool()   //7702277395
       {
           t.emplace_back([&](){
             int j=1;
-            while(j<=200)
+             
+            while(j<=100)
             {   
-                auto con=rpool.acquireCon();
+               auto con=rpool.acquireCon();
                 if(con!=nullptr)
                 {
-                    this_thread::sleep_for(1ms);
                     //cout<<"action"<<endl;
                     RedisDAO dao(*con.get());
                     if (dao.Set("hello", "world")) ok++; else fail++;
@@ -114,17 +114,23 @@ void testpool()   //7702277395
                     if (dao.ExistsKey("hello")) ok++; else fail++;
                     j++;
                 }
-               
+                else
+                {
+                    cout<<"error"<<endl;
+                }
+              
             }
-
+            
           });
           //t.detach();   线程池不要提前退出啊
+         // sleep(1);
       }
+       
       for(auto&c:t)
       {
          c.join();
       }
-   }
+    }
    catch(const std::exception& e)
         {
             std::cerr <<"error fuction:"<< e.what() << '\n';
@@ -133,7 +139,7 @@ void testpool()   //7702277395
 
 
 #if 1
-void testnopool()  //10266042440
+void testnopool()  //4456867091
 {
      try
    {
@@ -149,10 +155,11 @@ void testnopool()  //10266042440
           
           t.emplace_back([&](){
             int j=1;
-            while(j<=200)
+            //创造连接
+           
+            while(j<=100)
             {   
-                //创造连接
-                RedisConnection con(host,port,passWd,connectTimeoutMs);
+                 RedisConnection con(host,port,passWd,connectTimeoutMs);
                 if(con.m_ctx!=nullptr)
                 {
                      RedisDAO dao(con);
@@ -195,7 +202,7 @@ int main(int argc, const char *argv[])
 
     //auto before=std::chrono::steady_clock::time_point();
    auto before=std::chrono::steady_clock::now();
-    testnopool();
+    testpool();
     auto after=std::chrono::steady_clock::now();
     cout<<endl<<(after-before).count()<<endl;
     cout<<"ok="<<ok<<" fail="<<fail<<endl;

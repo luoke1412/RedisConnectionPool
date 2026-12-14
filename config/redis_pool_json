@@ -1,11 +1,11 @@
 {
   "pool": {
-    "initSize": 4,
-    "maxSize": 16
+    "initSize": 10,
+    "maxSize": 20
   },
   "inspect": {
-    "inspectIntervalSec":5,
-    "maxIdleSec": 5,
+    "inspectIntervalSec":15,
+    "maxIdleSec": 60,
     "pingTimeoutSec": 1
   },
   "timeout": {

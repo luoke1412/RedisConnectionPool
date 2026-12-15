@@ -45,14 +45,13 @@ struct RedisConnection
     ~RedisConnection();
     
     /*
-     * 参数：同初始化连接
+     * 参数：无
      * 返回值：无
-     * 作用：初始化即获取资源
+     * 作用：默认构造，不建立连接；真正的连接由 initConnection 建立
      */
-    RedisConnection(const std::string& host, uint16_t port = 6379,
-                        const std::string& passWd = "", std::chrono::milliseconds connectTimeoutMs = 2000ms);
+    RedisConnection();
      
-
+    
     /*
      * 参数：无
      * 返回值：无

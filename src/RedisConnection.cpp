@@ -103,16 +103,17 @@ RedisConnection::~RedisConnection()
 }
 
 
-RedisConnection::RedisConnection(const std::string& host, uint16_t port,
-                        const std::string& passWd, std::chrono::milliseconds connectTimeoutMs)
+RedisConnection::RedisConnection()
 {
-    initConnection(host,port,passWd,connectTimeoutMs);
 }
       
 void RedisConnection::freeConnection()
 {
-    redisFree(this->m_ctx);
-    this->m_ctx=nullptr;
+    if(this->m_ctx!=nullptr)
+    {
+        redisFree(this->m_ctx);
+        this->m_ctx=nullptr;
+    }
     delete this;
 }
 

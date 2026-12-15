@@ -78,7 +78,7 @@ bool initcon(const std::string&path,string& host,string& passWd,uint16_t& port,c
         return true;
     } 
 
-void testpool()   //3962533665
+void testpool()   //2284139756
 {
     try
    {
@@ -104,11 +104,6 @@ void testpool()   //3962533665
                     RedisDAO dao(*con.get());
                     if (dao.Set("hello", "world")) ok++; else fail++;
                     string m;
-                    if (dao.Get("hello",m)) ok++; else fail++;
-                    if (dao.Set("hello","hhh")) ok++; else fail++;
-                    if (dao.ExistsKey("hello")) ok++; else fail++;
-
-                    if (dao.Set("hello", "world")) ok++; else fail++;
                     if (dao.Get("hello",m)) ok++; else fail++;
                     if (dao.Set("hello","hhh")) ok++; else fail++;
                     if (dao.ExistsKey("hello")) ok++; else fail++;
@@ -139,7 +134,7 @@ void testpool()   //3962533665
 
 
 #if 1
-void testnopool()  //4456867091
+void testnopool()  //3253255169
 {
      try
    {
@@ -159,17 +154,12 @@ void testnopool()  //4456867091
            
             while(j<=100)
             {   
-                 RedisConnection con(host,port,passWd,connectTimeoutMs);
-                if(con.m_ctx!=nullptr)
+                RedisConnection con;
+                if(con.initConnection(host,port,passWd,connectTimeoutMs))
                 {
                      RedisDAO dao(con);
                     if (dao.Set("hello", "world")) ok++; else fail++;
                     string m;
-                    if (dao.Get("hello",m)) ok++; else fail++;
-                    if (dao.Set("hello","hhh")) ok++; else fail++;
-                    if (dao.ExistsKey("hello")) ok++; else fail++;
-
-                    if (dao.Set("hello", "world")) ok++; else fail++;
                     if (dao.Get("hello",m)) ok++; else fail++;
                     if (dao.Set("hello","hhh")) ok++; else fail++;
                     if (dao.ExistsKey("hello")) ok++; else fail++;
@@ -202,7 +192,7 @@ int main(int argc, const char *argv[])
 
     //auto before=std::chrono::steady_clock::time_point();
    auto before=std::chrono::steady_clock::now();
-    testpool();
+    testnopool();
     auto after=std::chrono::steady_clock::now();
     cout<<endl<<(after-before).count()<<endl;
     cout<<"ok="<<ok<<" fail="<<fail<<endl;

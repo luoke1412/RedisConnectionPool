@@ -64,8 +64,8 @@ private:
     RedisConDeleter deleter;
 
     /*定义核心方法*/
-    //初始化连接
-    void initCon();
+    //初始化连接,需要检验连接是否异常
+    bool initCon();
     //从队列中获取连接(消费者) 请求方需要校验
     public:  conPtr acquireCon();
     //生产连接(生产者)
